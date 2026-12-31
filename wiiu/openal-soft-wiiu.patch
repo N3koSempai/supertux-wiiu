@@ -1,0 +1,57 @@
+diff --git a/common/althreads.h b/common/althreads.h
+index 66e62e5..fefeb5c 100644
+--- a/common/althreads.h
++++ b/common/althreads.h
+@@ -54,7 +54,22 @@ class tss {
+             return static_cast<T>(al::bit_cast<std::uintptr_t>(ptr));
+     }
+ 
+-#ifdef _WIN32
++#ifdef __WIIU__
++    /* wut has no thread-specific storage (pthread_key_create returns ENOSYS):
++     * keep a single value shared by all threads.
++     */
++    mutable T mValue{};
++
++public:
++    tss() = default;
++    explicit tss(const T &init) : mValue{init} { }
++
++    void set(const T &value) const { mValue = value; }
++
++    [[nodiscard]]
++    auto get() const noexcept -> T { return mValue; }
++
++#elif defined(_WIN32)
+     DWORD mTss{TLS_OUT_OF_INDEXES};
+ 
+ public:
+diff --git a/core/device.h b/core/device.h
+index c01888c..7299884 100644
+--- a/core/device.h
++++ b/core/device.h
+@@ -1,6 +1,8 @@
+ #ifndef CORE_DEVICE_H
+ #define CORE_DEVICE_H
+ 
++#include <thread>
++#include <chrono>
+ #include <array>
+ #include <atomic>
+ #include <bitset>
+@@ -324,7 +326,14 @@ struct SIMDALIGN DeviceBase {
+     [[nodiscard]] auto waitForMix() const noexcept -> uint
+     {
+         uint refcount{mMixCount.load(std::memory_order_acquire)};
+-        while((refcount&1)) refcount = mMixCount.load(std::memory_order_acquire);
++        while((refcount&1))
++        {
++#ifdef __WIIU__
++            /* Threads are not time sliced: a busy wait can starve the mixer on the same core. */
++            std::this_thread::sleep_for(std::chrono::microseconds{100});
++#endif
++            refcount = mMixCount.load(std::memory_order_acquire);
++        }
+         return refcount;
+     }
+ 
