@@ -15,6 +15,9 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#ifdef __WIIU__
+#include "../../wiiu/perf.hpp"
+#endif
 #include "video/compositor.hpp"
 
 #include "math/rect.hpp"
@@ -51,6 +54,9 @@ Compositor::make_context(bool overlay)
 void
 Compositor::render()
 {
+#ifdef __WIIU__
+  const wiiu_perf::Timer timer{wiiu_perf::RENDER};
+#endif
   auto& lightmap = m_video_system.get_lightmap();
 
   bool use_lightmap = std::any_of(m_drawing_contexts.begin(), m_drawing_contexts.end(),

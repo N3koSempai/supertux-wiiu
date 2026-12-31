@@ -24,7 +24,12 @@ class StreamSoundSource final : public OpenALSoundSource
 {
 private:
   static const size_t STREAMBUFFERSIZE = 1024 * 500;
+#ifdef __WIIU__
+  // Smaller pieces: decoding one stalls the frame for less time
+  static const size_t STREAMFRAGMENTS = 20;
+#else
   static const size_t STREAMFRAGMENTS = 5;
+#endif
   static const size_t STREAMFRAGMENTSIZE = STREAMBUFFERSIZE / STREAMFRAGMENTS;
 
 public:

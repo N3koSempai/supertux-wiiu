@@ -14,6 +14,9 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#ifdef __WIIU__
+#include "../../wiiu/upscale/upscale.hpp"
+#endif
 #include "control/game_controller_manager.hpp"
 
 #include <algorithm>
@@ -68,6 +71,17 @@ GameControllerManager::process_button_event(const SDL_GamepadButtonEvent& ev)
     const bool pressed = (value == true);
     controller.set_control(control, sources.set(control, InputSourceTracker::SOURCE_BUTTON, pressed));
   };
+#ifdef __WIIU__
+  if (ev.down && (ev.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER || ev.button == SDL_GAMEPAD_BUTTON_LEFT_SHOULDER) &&
+      SDL_GetGamepadButton(SDL_GetGamepadFromID(ev.which), SDL_GAMEPAD_BUTTON_RIGHT_STICK))
+  {
+    if (ev.button == SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER)
+      wiiu_upscale::next_mode();
+    else
+      wiiu_upscale::next_preset();
+    return;
+  }
+#endif
   switch (ev.button)
   {
     case SDL_GAMEPAD_BUTTON_SOUTH:

@@ -14,6 +14,9 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#ifdef __WIIU__
+#include "../../wiiu/perf.hpp"
+#endif
 #include "util/reader_document.hpp"
 
 #include <sexp/parser.hpp>
@@ -41,6 +44,9 @@ ReaderDocument
 ReaderDocument::from_file(const std::string& filename, int depth)
 {
   log_debug << "ReaderDocument::parse: " << filename << std::endl;
+#ifdef __WIIU__
+  const wiiu_perf::Timer timer{wiiu_perf::PARSING};
+#endif
 
   IFileStream in(filename);
   if (!in.good()) {

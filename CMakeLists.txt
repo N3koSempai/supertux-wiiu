@@ -568,3 +568,15 @@ mark_as_advanced(
   )
 
 # EOF #
+
+if(CMAKE_SYSTEM_NAME STREQUAL "CafeOS")
+  target_sources(supertux2 PRIVATE wiiu/posix_stubs.c)
+  target_sources(supertux2_lib PRIVATE wiiu/upscale/upscale.cpp wiiu/upscale/fsr1_con.c)
+  # Nothing else sets it: without it WAV and Ogg samples come out byte swapped (pure noise)
+  target_compile_definitions(supertux2_lib PRIVATE WORDS_BIGENDIAN)
+  # pkg-config gives these one by one, in an order the linker cannot resolve
+  target_link_libraries(supertux2 PUBLIC vorbisfile vorbis ogg)
+  wut_create_rpx(supertux2)
+  # wiiu/build.sh fills the content directory
+  wut_create_wuhb(supertux2 CONTENT "${CMAKE_BINARY_DIR}/content" NAME "SuperTux" SHORTNAME "SuperTux")
+endif()

@@ -16,6 +16,12 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#ifdef __WIIU__
+#ifdef __WIIU__
+#include "../../wiiu/upscale/upscale.hpp"
+#endif
+#include "../../wiiu/perf.hpp"
+#endif
 #include "supertux/screen_manager.hpp"
 
 #include "addon/addon_manager.hpp"
@@ -259,6 +265,12 @@ ScreenManager::draw_fps(DrawingContext& context, FPS_Stats& fps_statistics)
   pos.x -= w2;
   context.color().draw_text(Resources::small_font, str1,
     pos, ALIGN_RIGHT, LAYER_HUD);
+#ifdef __WIIU__
+  context.color().draw_text(Resources::small_font, wiiu_upscale::label(),
+    Vector(context.get_width() - BORDER_X, pos.y + 15), ALIGN_RIGHT, LAYER_HUD);
+  context.color().draw_text(Resources::small_font, "R3+R: upscaler   R3+L: preset",
+    Vector(context.get_width() - BORDER_X, pos.y + 30), ALIGN_RIGHT, LAYER_HUD);
+#endif
 }
 
 void
@@ -309,8 +321,12 @@ ScreenManager::draw(Compositor& compositor, FPS_Stats& fps_statistics)
   if (g_config->mobile_controls)
     m_mobile_controller.draw(context);
 
+#ifdef __WIIU__
+  draw_fps(context, fps_statistics); // always on while the port is being tuned
+#else
   if (g_config->show_fps)
     draw_fps(context, fps_statistics);
+#endif
 
   if (g_config->show_controller) {
     m_controller_hud->draw(context);
@@ -890,6 +906,10 @@ void ScreenManager::loop_iter()
     float dtime = seconds_per_step * m_speed * speed_multiplier;
     g_game_time += dtime;
     process_events();
+#ifdef __WIIU__
+    const wiiu_perf::Timer timer{wiiu_perf::LOGIC};
+    wiiu_perf::add(wiiu_perf::STEPS, 1);
+#endif
     update_gamelogic(dtime);
     elapsed_time -= seconds_per_step;
   }
@@ -906,7 +926,12 @@ void ScreenManager::loop_iter()
     if (!first_frame_reported)
       supertux_wasm_phase("first frame: drawing");
     Compositor compositor(m_video_system, g_config->use_frame_prediction() ? time_offset : 0.0f);
-    draw(compositor, *m_fps_statistics);
+    {
+#ifdef __WIIU__
+      const wiiu_perf::Timer timer{wiiu_perf::DRAW};
+#endif
+      draw(compositor, *m_fps_statistics);
+    }
     if (!first_frame_reported)
     {
       first_frame_reported = true;
@@ -915,11 +940,24 @@ void ScreenManager::loop_iter()
     m_fps_statistics->report_frame();
     frame_stats_note_frame_drawn();
     autotest_note_frame_drawn();
+#ifdef __WIIU__
+    wiiu_perf::frame(wiiu_upscale::label());
+#endif
   }
 
-  SoundManager::current()->update();
+  {
+#ifdef __WIIU__
+    const wiiu_perf::Timer timer{wiiu_perf::AUDIO};
+#endif
+    SoundManager::current()->update();
+  }
 
-  handle_screen_switch();
+  {
+#ifdef __WIIU__
+    const wiiu_perf::Timer timer{wiiu_perf::SWITCH};
+#endif
+    handle_screen_switch();
+  }
 
 #ifdef __EMSCRIPTEN__
   EM_ASM({

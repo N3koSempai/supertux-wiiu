@@ -56,6 +56,9 @@ inline bool splits_ui(int mode)
 /** Internal render scale per axis (1.0 when not upscaling). */
 inline float render_scale(int mode)
 {
+#ifdef __WIIU__
+  return 1.0f; // EASU needs textureGather, which the GPU's compiler lacks: no upscaling
+#endif
   switch (mode)
   {
     case MODE_ULTRA_QUALITY: return 0.77f;

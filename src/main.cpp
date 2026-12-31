@@ -14,6 +14,8 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#include <cstdio>
+
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
 
@@ -26,6 +28,15 @@ static std::unique_ptr<Main> g_main;
 
 int main(int argc, char** argv)
 {
+#ifdef __WIIU__
+  std::remove("/vol/external01/supertux_phase.txt");
+  std::remove("/vol/external01/supertux_perf.txt");
+  // No console: keep the log on the SD card, unbuffered so that a crash does not lose its end
+  if (std::freopen("/vol/external01/supertux_log.txt", "w", stderr))
+    std::setvbuf(stderr, nullptr, _IONBF, 0);
+  if (std::freopen("/vol/external01/supertux_out.txt", "w", stdout))
+    std::setvbuf(stdout, nullptr, _IONBF, 0);
+#endif
   g_main = std::make_unique<Main>();
 
   int ret = g_main->run(argc, argv);

@@ -192,6 +192,9 @@ PhysfsSubsystem::PhysfsSubsystem(const char* argv0,
   androidInit.jnienv = SDL_GetAndroidJNIEnv();
   androidInit.context = SDL_GetAndroidActivity();
   physfs_init_success = PHYSFS_init(reinterpret_cast<const char*>(&androidInit));
+#elif defined(__WIIU__)
+  // There is no usable argv[0] to take the base directory from: name one
+  physfs_init_success = PHYSFS_init("/vol/content/supertux2.rpx");
 #else
   physfs_init_success = PHYSFS_init(argv0); 
 #endif
@@ -214,6 +217,15 @@ PhysfsSubsystem::PhysfsSubsystem(const char* argv0,
 
 void PhysfsSubsystem::find_mount_datadir()
 {
+#ifdef __WIIU__
+  // The data is packed inside the .wuhb
+  m_datadir = m_forced_datadir ? *m_forced_datadir : "/vol/content";
+  if (!PHYSFS_mount(m_datadir.c_str(), nullptr, 1))
+  {
+    log_warning << "Couldn't add '" << m_datadir << "' to PhysFS searchpath: " << physfsutil::get_last_error() << std::endl;
+  }
+  return;
+#endif
 #ifndef __EMSCRIPTEN__
 #ifdef __ANDROID__
     if (!setup_android_datadir())
@@ -295,7 +307,12 @@ void PhysfsSubsystem::remount_datadir_static() const
 void PhysfsSubsystem::add_data_to_search_path(const std::string& dir) const
 {
 #ifndef __EMSCRIPTEN__
-  if (!PHYSFS_mount(FileSystem::join(std::filesystem::canonical(m_datadir).string(), dir).c_str(), dir.c_str(), 0))
+#ifdef __WIIU__
+  const std::string datadir = m_datadir; // no realpath() on this platform
+#else
+  const std::string datadir = std::filesystem::canonical(m_datadir).string();
+#endif
+  if (!PHYSFS_mount(FileSystem::join(datadir, dir).c_str(), dir.c_str(), 0))
   {
     log_warning << "Couldn't add '" << m_datadir << "/" << dir << "' to PhysFS searchpath: " << physfsutil::get_last_error() << std::endl;
   }
@@ -319,8 +336,13 @@ void PhysfsSubsystem::find_mount_userdir()
   }
   else
   {
+#ifdef __WIIU__
+    m_userdir = "/vol/external01/wiiu/save/supertux/";
+#else
     m_userdir = PHYSFS_getPrefDir("SuperTux","supertux2");
+#endif
   }
+#ifndef __WIIU__ // nothing to migrate from
 //Kept for backwards-compatability only, hence the silence
 #ifdef __GNUC__
 #pragma GCC diagnostic push
@@ -379,6 +401,8 @@ if (FileSystem::is_directory(olduserdir)) {
   }
 }
 #endif
+
+#endif // !__WIIU__
 
 #ifdef __EMSCRIPTEN__
   m_userdir = "/home/web_user/.local/share/supertux2/";

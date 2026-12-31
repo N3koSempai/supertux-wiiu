@@ -147,6 +147,13 @@ SpriteData::load()
   }
 
   m_load_successful = true;
+
+#ifdef __WIIU__
+  // Read every frame now: otherwise each new animation stalls the game as it plays
+  for (const auto& action : actions)
+    for (const auto& surface : action.second->surfaces)
+      surface->get_texture();
+#endif
 }
 
 void

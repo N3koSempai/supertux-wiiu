@@ -26,22 +26,28 @@
 #include "audio/sound_error.hpp"
 #include "util/log.hpp"
 
-static inline uint32_t read32LE(PHYSFS_file* file)
+// Assembled byte by byte: in devkitPro's PhysFS for the Wii U the PHYSFS_swap*LE functions do nothing,
+// so PHYSFS_readULE16/32 return the value byte swapped.
+static inline uint32_t readLE(PHYSFS_file* file, int bytes)
 {
-  uint32_t result;
-  if (PHYSFS_readULE32(file, &result) == 0)
+  unsigned char data[4];
+  if (PHYSFS_readBytes(file, data, bytes) != bytes)
     throw SoundError("file too short");
 
+  uint32_t result = 0;
+  for (int i = bytes - 1; i >= 0; i--)
+    result = (result << 8) | data[i];
   return result;
+}
+
+static inline uint32_t read32LE(PHYSFS_file* file)
+{
+  return readLE(file, 4);
 }
 
 static inline uint16_t read16LE(PHYSFS_file* file)
 {
-  uint16_t result;
-  if (PHYSFS_readULE16(file, &result) == 0)
-    throw SoundError("file too short");
-
-  return result;
+  return static_cast<uint16_t>(readLE(file, 2));
 }
 
 WavSoundFile::WavSoundFile(PHYSFS_file* file_) :

@@ -8,6 +8,8 @@
 
 #pragma once
 
+#include <cstdio>
+
 #include "util/timelog.hpp"
 
 #ifdef __EMSCRIPTEN__
@@ -23,6 +25,14 @@ supertux_wasm_phase(const char* phase)
     window.__SUPERTUX_LAST_STARTUP_PHASE = phase;
     console.info("[superTux][phase] " + phase);
   }, phase);
+#elif defined(__WIIU__)
+  // Closed after every line, so that it survives a hang or a crash
+  if (std::FILE* file = std::fopen("/vol/external01/supertux_phase.txt", "a"))
+  {
+    std::fprintf(file, "%s\n", phase);
+    std::fclose(file);
+  }
+  startup_mark(phase);
 #else
   startup_mark(phase);
 #endif

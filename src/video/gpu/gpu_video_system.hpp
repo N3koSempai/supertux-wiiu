@@ -350,6 +350,10 @@ private:
   std::vector<DrawCmd> m_draws;
   SDL_GPUTransferBuffer* m_staging;
   SDL_GPUBuffer* m_vertex_buf;
+#ifdef __WIIU__
+  /** The buffers of odd and even frames take turns, see upload_arena(). */
+  SDL_GPUBuffer* m_vertex_buf_spare = nullptr;
+#endif
   size_t m_vertex_capacity;
   void ensure_vertex_capacity(size_t bytes);
   void upload_arena();

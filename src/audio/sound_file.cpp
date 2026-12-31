@@ -16,6 +16,9 @@
 
 /** Used SDL_mixer and glest source as reference */
 
+#ifdef __WIIU__
+#include "../../wiiu/perf.hpp"
+#endif
 #include "audio/sound_file.hpp"
 
 #include <config.h>
@@ -105,6 +108,9 @@ std::unique_ptr<SoundFile> load_music_file(const std::string& filename_original)
 
 std::unique_ptr<SoundFile> load_sound_file(const std::string& filename)
 {
+#ifdef __WIIU__
+  const wiiu_perf::Timer timer{wiiu_perf::SOUNDS};
+#endif
   if (StringUtil::has_suffix(filename, ".music")) {
     return load_music_file(filename);
   }
@@ -137,7 +143,8 @@ SoundFile::get_file_format(PHYSFS_File* file, const std::string& filename)
   try {
     char magic[4];
     if (PHYSFS_readBytes(file, magic, sizeof(magic)) < static_cast<std::make_signed<size_t>::type>(sizeof(magic)))
-      throw SoundError("Couldn't read magic, file too short");
+      throw SoundError("Couldn't read magic, length " + std::to_string(PHYSFS_fileLength(file)) + ", at " +
+                       std::to_string(PHYSFS_tell(file)) + ": " + physfsutil::get_last_error());
     if (PHYSFS_seek(file, 0) == 0) {
       std::stringstream msg;
       msg << "Couldn't seek through sound file: " << physfsutil::get_last_error();

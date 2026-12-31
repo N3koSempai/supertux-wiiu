@@ -473,7 +473,11 @@ SoundManager::update()
   static Uint32 lasttime = SDL_GetTicks();
   Uint32 now = SDL_GetTicks();
 
+#ifdef __WIIU__
+  if (now - lasttime < 50)
+#else
   if (now - lasttime < 300)
+#endif
     return;
   lasttime = now;
 

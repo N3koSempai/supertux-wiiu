@@ -14,6 +14,9 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#ifdef __WIIU__
+#include "../../wiiu/perf.hpp"
+#endif
 #include "video/texture_manager.hpp"
 
 #include <SDL3_image/SDL_image.h>
@@ -80,6 +83,10 @@ GLenum string2filter(const std::string& text)
 
 SDLSurfacePtr create_image_surface(const std::string& filename)
 {
+#ifdef __WIIU__
+  const wiiu_perf::Timer timer{wiiu_perf::IMAGES};
+  const wiiu_perf::Slow slow{"IMG", filename};
+#endif
   // "image.png#recolor=..." is the plain image with the body of a penguin recolored (video/recolor.hpp).
   std::string base_filename;
   Recolor recolor_params;

@@ -14,6 +14,10 @@
 //  You should have received a copy of the GNU General Public License
 //  along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
+#ifdef __WIIU__
+#include "../../../wiiu/perf.hpp"
+#include "../../../wiiu/upscale/upscale.hpp"
+#endif
 #include "video/gpu/gpu_video_system.hpp"
 
 #include <algorithm>
@@ -153,6 +157,9 @@ GPUVideoSystem::GPUVideoSystem() :
   // assertion. Errors are logged, and VideoSystem::create validates startup.
   SDL_SetHint(SDL_HINT_GPU_DRIVER, "webgpu");
   m_device.reset(SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_WGSL, false, nullptr));
+#elif defined(__WIIU__)
+  // Precompiled GX2 shaders (.gsh)
+  m_device.reset(SDL_CreateGPUDevice(SDL_GPU_SHADERFORMAT_PRIVATE, false, nullptr));
 #elif defined(__ANDROID__)
   // Mobile Vulkan GPUs vary widely. The renderer does not need SDL_GPU's
   // optional Vulkan features, so disable them for broader Android support.
@@ -279,6 +286,10 @@ GPUVideoSystem::~GPUVideoSystem()
     SDL_ReleaseGPUTexture(m_device.get(), m_backbuffer_copy);
   if (m_vertex_buf)
     SDL_ReleaseGPUBuffer(m_device.get(), m_vertex_buf);
+#ifdef __WIIU__
+  if (m_vertex_buf_spare)
+    SDL_ReleaseGPUBuffer(m_device.get(), m_vertex_buf_spare);
+#endif
   if (m_staging)
     SDL_ReleaseGPUTransferBuffer(m_device.get(), m_staging);
   if (m_device && m_sdl_window)
@@ -317,6 +328,9 @@ GPUVideoSystem::flush_uploads(bool wait)
   SDL_GPUFence* fence = SDL_SubmitGPUCommandBufferAndAcquireFence(cmd);
   if (fence)
   {
+#ifdef __WIIU__
+    const wiiu_perf::Timer timer{wiiu_perf::UPLOAD_WAIT};
+#endif
     if (wait && !wait_for_fence(m_device.get(), fence, 10000))
       log_warning << "GPU texture upload did not finish within 10 s" << std::endl;
     SDL_ReleaseGPUFence(m_device.get(), fence);
@@ -371,7 +385,7 @@ GPUVideoSystem::apply_config()
 {
   apply_video_mode();
 
-#ifndef __ANDROID__
+#if !defined(__ANDROID__) && !defined(__WIIU__) // there, the screen decides the size
   Size target_size = (g_config->use_fullscreen && g_config->fullscreen_size != Size(0, 0)) ?
     g_config->fullscreen_size :
     g_config->window_size;
@@ -395,6 +409,9 @@ GPUVideoSystem::fsr_render_scale() const
 bool
 GPUVideoSystem::fsr_post_active() const
 {
+#ifdef __WIIU__
+  return wiiu_upscale::active() || (g_config && g_config->colorblind_mode != 0);
+#endif
   // The post chain also runs for the colorblind transform alone (fsr_mode 0:
   // full-resolution scene, RCAS pass with sharpening skipped).
   return g_config && (fsr::splits_ui(g_config->fsr_mode) || g_config->colorblind_mode != 0);
@@ -403,12 +420,18 @@ GPUVideoSystem::fsr_post_active() const
 bool
 GPUVideoSystem::fsr_upscale_active() const
 {
+#ifdef __WIIU__
+  return wiiu_upscale::active();
+#endif
   return g_config && fsr::upscales(g_config->fsr_mode);
 }
 
 bool
 GPUVideoSystem::ui_split_active() const
 {
+#ifdef __WIIU__
+  return wiiu_upscale::active();
+#endif
   return g_config && fsr::splits_ui(g_config->fsr_mode);
 }
 
@@ -430,8 +453,14 @@ GPUVideoSystem::ensure_post_targets()
 {
   const float scale = fsr_render_scale();
   const Size scaled = fsr::scaled_size(static_cast<int>(m_swap_w), static_cast<int>(m_swap_h), scale);
+#ifdef __WIIU__
+  (void)scaled;
+  Uint32 want_w = 0, want_h = 0;
+  wiiu_upscale::input_size(m_swap_w, m_swap_h, want_w, want_h);
+#else
   const Uint32 want_w = static_cast<Uint32>(scaled.width);
   const Uint32 want_h = static_cast<Uint32>(scaled.height);
+#endif
   const SDL_GPUTextureFormat want_fmt =
     SDL_GetGPUSwapchainTextureFormat(m_device.get(), m_sdl_window.get());
   if (m_scene_target && want_w == m_scene_w && want_h == m_scene_h &&
@@ -480,6 +509,11 @@ GPUVideoSystem::run_world_chain()
   // the UI target. Only the world has been drawn so far, so neither the
   // colorblind matrix nor the HDR encode runs here: the UI is drawn on top
   // afterwards and the final pass (if any) covers both.
+#ifdef __WIIU__
+  wiiu_upscale::run(m_device.get(), m_cmd, m_scene_target, m_scene_w, m_scene_h,
+                    ui_target(), m_swap_w, m_swap_h, swapchain_format());
+  return;
+#endif
   SDL_GPUTexture* rcas_src = m_fsr_intermediate;
   Uint32 rcas_w = m_swap_w;
   Uint32 rcas_h = m_swap_h;
@@ -642,6 +676,9 @@ GPUVideoSystem::begin_frame()
   m_swapchain = nullptr;
   m_swap_w = 0;
   m_swap_h = 0;
+#ifdef __WIIU__
+  const Uint64 acquire_start_ns = SDL_GetTicksNS();
+#endif
   if (!SDL_AcquireGPUSwapchainTexture(m_cmd, m_sdl_window.get(), &m_swapchain, &m_swap_w, &m_swap_h))
   {
     log_warning << "SDL_AcquireGPUSwapchainTexture failed: " << SDL_GetError() << std::endl;
@@ -652,6 +689,9 @@ GPUVideoSystem::begin_frame()
   }
 
   m_frame_start_ns = SDL_GetTicksNS(); // after the (vsync-blocking) acquire
+#ifdef __WIIU__
+  wiiu_perf::add_ns(wiiu_perf::VSYNC, m_frame_start_ns - acquire_start_ns);
+#endif
   if (!m_swapchain)
     return false; // Minimized; flip() submits the empty command buffer.
 
@@ -666,6 +706,13 @@ GPUVideoSystem::begin_frame()
     }
   }
 
+#ifdef __WIIU__
+  wiiu_upscale::latch();
+  {
+    Uint32 w = 0, h = 0; // the label needs the sizes even at native resolution
+    wiiu_upscale::input_size(m_swap_w, m_swap_h, w, h);
+  }
+#endif
   // The swapchain is only written during flip(), never downloaded.
   ensure_present_target();
   if (fsr_post_active())
@@ -892,6 +939,14 @@ GPUVideoSystem::ensure_vertex_capacity(size_t bytes)
   if (!m_vertex_buf)
     throw std::runtime_error("Couldn't create GPU vertex buffer");
 
+#ifdef __WIIU__
+  if (m_vertex_buf_spare)
+    SDL_ReleaseGPUBuffer(m_device.get(), m_vertex_buf_spare);
+  m_vertex_buf_spare = SDL_CreateGPUBuffer(m_device.get(), &vbuf_info);
+  if (!m_vertex_buf_spare)
+    throw std::runtime_error("Couldn't create GPU vertex buffer");
+#endif
+
   SDL_GPUTransferBufferCreateInfo stage_info{};
   stage_info.usage = SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD;
   stage_info.size = static_cast<Uint32>(cap);
@@ -912,6 +967,11 @@ GPUVideoSystem::upload_arena()
   // Only the range recorded since the last upload: earlier passes of this
   // frame already consumed theirs (same command buffer, disjoint ranges).
   const size_t from = m_uploaded_bytes;
+#ifdef __WIIU__
+  const wiiu_perf::Timer timer{wiiu_perf::UPLOAD};
+  if (from == 0)
+    std::swap(m_vertex_buf, m_vertex_buf_spare);
+#endif
   void* mapped = SDL_MapGPUTransferBuffer(m_device.get(), m_staging, true);
   if (!mapped)
     throw std::runtime_error("SDL_MapGPUTransferBuffer failed");
@@ -928,7 +988,14 @@ GPUVideoSystem::upload_arena()
   dst.buffer = m_vertex_buf;
   dst.offset = static_cast<Uint32>(from);
   dst.size = static_cast<Uint32>(total - from);
+#ifdef __WIIU__
+  // Cycling a partly written buffer makes the GX2 backend allocate a new one,
+  // copy all of it and flush it from the cache, every frame. The frame before
+  // last is complete (flip() waited for it), so its buffer is free to reuse.
+  SDL_UploadToGPUBuffer(copy, &src, &dst, false);
+#else
   SDL_UploadToGPUBuffer(copy, &src, &dst, from == 0);
+#endif
   SDL_EndGPUCopyPass(copy);
 
   m_stats.vertex_bytes += total - from;
@@ -965,6 +1032,9 @@ GPUVideoSystem::flush_pass()
     return;
   }
 
+#ifdef __WIIU__
+  const wiiu_perf::Timer timer{wiiu_perf::PASSCPU};
+#endif
   // One copy pass for everything recorded since the last flush, before
   // the render pass opens.
   upload_arena();
@@ -1363,6 +1433,12 @@ GPUVideoSystem::flip()
   const Uint64 submitted_ns = SDL_GetTicksNS();
   m_stats.cpu_ns = presubmit_ns - m_frame_start_ns;
   m_stats.submit_ns = submitted_ns - presubmit_ns;
+#ifdef __WIIU__
+  wiiu_perf::add_ns(wiiu_perf::SUBMIT, m_stats.submit_ns);
+  wiiu_perf::add(wiiu_perf::DRAW_CALLS, m_stats.draw_calls);
+  wiiu_perf::add(wiiu_perf::PASSES, m_stats.render_passes);
+  wiiu_perf::add(wiiu_perf::VERTEX_KB, m_stats.vertex_bytes / 1024.0);
+#endif
   if (m_stats_interval > 0)
   {
     m_stats_sum.render_passes += m_stats.render_passes;
@@ -1426,9 +1502,16 @@ GPUVideoSystem::flip()
     m_inflight = nullptr;
   }
   m_stats_sum.wait_ns += SDL_GetTicksNS() - submitted_ns;
+#ifdef __WIIU__
+  wiiu_perf::add_ns(wiiu_perf::GPU_WAIT, SDL_GetTicksNS() - submitted_ns);
+  const Uint64 readback_start_ns = SDL_GetTicksNS();
+#endif
   // The previous frame is complete: hand its lightmap texels to the
   // requesters; this frame's readback resolves on the next flip().
   resolve_readback(m_readback_inflight);
+#ifdef __WIIU__
+  wiiu_perf::add_ns(wiiu_perf::READBACK, SDL_GetTicksNS() - readback_start_ns);
+#endif
   m_readback_inflight = std::move(m_readback_recorded);
   m_readback_recorded = LightmapReadback();
   // Ownership of the swapchain image ends at submission/presentation.

@@ -51,6 +51,9 @@ GPUShader::GPUShader(SDL_GPUDevice* device, const std::string& physfs_base_path,
   // Prefer the device's native format; the path carries no extension.
   struct FormatPick { SDL_GPUShaderFormat format; const char* ext = nullptr; const char* entry = nullptr; };
   static const FormatPick kPicks[] = {
+#if defined(__WIIU__)
+    { SDL_GPU_SHADERFORMAT_PRIVATE, ".gsh", "main" },
+#endif
 #if defined(__EMSCRIPTEN__)
     // WebGPU on Emscripten/WASM uses WGSL shaders.
     { SDL_GPU_SHADERFORMAT_WGSL, ".wgsl", "main" },
@@ -72,7 +75,12 @@ GPUShader::GPUShader(SDL_GPUDevice* device, const std::string& physfs_base_path,
   if (!pick)
     throw std::runtime_error("GPU device supports no known shader format");
 
+#if defined(__WIIU__)
+  // One .gsh holds both stages: drop ".vert" / ".frag" from the name
+  const std::string path = physfs_base_path.substr(0, physfs_base_path.rfind('.')) + pick->ext;
+#else
   const std::string path = physfs_base_path + pick->ext;
+#endif
   std::string bytes = load_shader_bytes(path);
   if (bytes.empty())
     throw std::runtime_error("Missing shader file: " + path);
