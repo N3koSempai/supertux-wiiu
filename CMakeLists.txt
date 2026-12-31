@@ -578,5 +578,6 @@ if(CMAKE_SYSTEM_NAME STREQUAL "CafeOS")
   target_link_libraries(supertux2 PUBLIC vorbisfile vorbis ogg)
   wut_create_rpx(supertux2)
   # wiiu/build.sh fills the content directory
-  wut_create_wuhb(supertux2 CONTENT "${CMAKE_BINARY_DIR}/content" NAME "SuperTux" SHORTNAME "SuperTux")
+  wut_create_wuhb(supertux2 CONTENT "${CMAKE_BINARY_DIR}/content" NAME "SuperTux" SHORTNAME "SuperTux"
+    ICON "${CMAKE_SOURCE_DIR}/wiiu/icon.png")
 endif()
